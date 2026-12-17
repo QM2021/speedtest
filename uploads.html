@@ -1,0 +1,1024 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="限速 10 Mbps 的纯上传速度测试：静态页面 + 公开 LibreSpeed 服务器，无需自建后端。" />
+  <title>上传速度测试</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f4f6fb;
+      --card: #ffffff;
+      --text: #1b2330;
+      --muted: #6b7688;
+      --accent: #2563eb;
+      --track: #e5e9f2;
+      --border: #d9dee8;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f141c;
+        --card: #171e29;
+        --text: #eef2f8;
+        --muted: #93a0b4;
+        --accent: #4f8cff;
+        --track: #242d3b;
+        --border: #2c3647;
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    main {
+      width: 100%;
+      max-width: 440px;
+      padding: 32px 28px 24px;
+      border-radius: 18px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      box-shadow: 0 16px 40px rgba(15, 23, 42, 0.08);
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 24px;
+      line-height: 1.3;
+    }
+
+    .sub {
+      margin: 6px 0 24px;
+      font-size: 14px;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+
+    .server-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 28px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    select {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font: inherit;
+      font-size: 14px;
+    }
+
+    select:disabled {
+      opacity: 0.65;
+    }
+
+    .result {
+      display: flex;
+      align-items: baseline;
+      justify-content: center;
+      gap: 10px;
+      margin: 4px 0 18px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    #speed {
+      font-size: 64px;
+      font-weight: 700;
+      letter-spacing: -1px;
+      line-height: 1;
+    }
+
+    .unit {
+      font-size: 20px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .settings {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .field small {
+      display: block;
+      font-size: 11px;
+      line-height: 1.4;
+      color: var(--muted);
+      opacity: 0.85;
+    }
+
+    input[type="number"] {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font: inherit;
+      font-size: 15px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    input[type="number"]:disabled {
+      opacity: 0.65;
+    }
+
+    .progress {
+      height: 8px;
+      border-radius: 999px;
+      background: var(--track);
+      overflow: hidden;
+      margin-bottom: 12px;
+    }
+
+    .bar {
+      width: 0%;
+      height: 100%;
+      border-radius: inherit;
+      background: var(--accent);
+      transition: width 0.2s linear;
+    }
+
+    .progress.indeterminate .bar {
+      width: 40%;
+      animation: progress-slide 1.2s ease-in-out infinite;
+    }
+
+    @keyframes progress-slide {
+      0% {
+        margin-left: -40%;
+      }
+
+      100% {
+        margin-left: 100%;
+      }
+    }
+
+    .status {
+      min-height: 20px;
+      margin: 0 0 20px;
+      font-size: 14px;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    .round-results {
+      list-style: none;
+      margin: 0 0 16px;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 13px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .round-results.hidden {
+      display: none;
+    }
+
+    .round-results li {
+      display: flex;
+      justify-content: space-between;
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: var(--track);
+    }
+
+    .round-results li span:last-child {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    button {
+      width: 100%;
+      padding: 14px 16px;
+      border: 0;
+      border-radius: 12px;
+      background: var(--accent);
+      color: #ffffff;
+      font: inherit;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .note {
+      margin: 20px 0 0;
+      font-size: 12px;
+      line-height: 1.7;
+      color: var(--muted);
+    }
+
+    .note a {
+      color: var(--accent);
+    }
+  </style>
+</head>
+
+<body>
+  <main>
+    <h1>上传速度测试</h1>
+    <p class="sub" id="subtitle">只测上传 · 纯静态页面，无需自建后端</p>
+
+    <div class="settings">
+      <label class="field" for="max-speed">
+        <span>
+          上传速度上限 (Mbps)
+          <small>范围 0–40；0 = 不限速（全力发送）</small>
+        </span>
+        <input id="max-speed" type="number" min="0" max="40" step="1" value="10" inputmode="decimal" />
+      </label>
+      <label class="field" for="duration">
+        <span>
+          测试时长 (秒)
+          <small>范围 0–30；0 = 不限时长（点击停止结束）</small>
+        </span>
+        <input id="duration" type="number" min="0" max="30" step="1" value="30" inputmode="decimal" />
+      </label>
+      <label class="field" for="rounds">
+        <span>
+          测试轮数
+          <small>范围 1–10；1 = 单次测试</small>
+        </span>
+        <input id="rounds" type="number" min="1" max="10" step="1" value="1" inputmode="numeric" />
+      </label>
+      <label class="field" for="round-interval">
+        <span>
+          轮次间隔 (秒)
+          <small>范围 0–60；多轮测试时生效</small>
+        </span>
+        <input id="round-interval" type="number" min="0" max="60" step="1" value="10" inputmode="numeric" />
+      </label>
+    </div>
+
+    <label class="server-row" for="server-select">
+      <span>测速服务器</span>
+      <select id="server-select" disabled>
+        <option value="">正在寻找可用服务器…</option>
+      </select>
+    </label>
+
+    <div class="result">
+      <span id="speed">0.00</span>
+      <span class="unit">Mbps</span>
+    </div>
+    <div class="progress"><div id="progress-bar" class="bar"></div></div>
+    <p id="status" class="status">正在选择延迟最低的服务器…</p>
+
+    <ol id="round-results" class="round-results hidden"></ol>
+
+    <button id="start-button" disabled>开始测速</button>
+
+    <p class="note" id="note">
+      测速数据通过跨域 POST 分块发送到公开的 LibreSpeed 测速服务器，本页面不经过任何自建后端，也不依赖
+      <code>speedtest_worker.js</code>。<br />
+      点击“开始测速”按设置的轮数测试（轮数为 1 即单次测试）；多轮时每轮完成后按设定间隔自动开始下一轮，测速或等待期间点击按钮可取消剩余轮次。<br />
+      如果测速失败，可能是当前网络拦截了对外上传请求，或该服务器暂不可用，请切换其他服务器重试。
+      页面基于 <a href="https://github.com/librespeed/speedtest" target="_blank" rel="noopener">LibreSpeed</a>。
+    </p>
+  </main>
+
+  <script>
+    /*
+     * 可调参数（页面上可改，以下为默认值和输入范围）：
+     * - 速度上限 0–40 Mbps：0 表示不限速（全力发送）
+     * - 测试时长 0–30 秒：0 表示不限时长，持续发送直到手动停止
+     * - 测试轮数 1–10：1 表示单次测试
+     * - 轮次间隔 0–60 秒：多轮测试时生效
+     * - GRACE_SECONDS：预热时长（秒），不计入结果
+     * - CHUNK_BYTES / MAX_INFLIGHT：分块大小与并发请求数
+     */
+    var DEFAULT_MAX_MBPS = 10;
+    var MIN_MAX_MBPS = 0;
+    var MAX_MAX_MBPS = 40;
+    var DEFAULT_DURATION_SECONDS = 30;
+    var MIN_DURATION_SECONDS = 0;
+    var MAX_DURATION_SECONDS = 30;
+    var DEFAULT_ROUNDS = 1;
+    var MIN_ROUNDS = 1;
+    var MAX_ROUNDS = 10;
+    var DEFAULT_ROUND_INTERVAL_SECONDS = 10;
+    var MIN_ROUND_INTERVAL_SECONDS = 0;
+    var MAX_ROUND_INTERVAL_SECONDS = 60;
+    var GRACE_SECONDS = 2;
+    var CHUNK_BYTES = 128 * 1024;
+    var MAX_INFLIGHT = 6;
+
+    /*
+     * 公开 LibreSpeed 测速服务器（来自 upstream 的 server-list.json，仅保留支持
+     * 跨域且使用 HTTPS 的节点；可自行增删）。
+     */
+    var SERVERS = [
+      {
+        name: "Singapore",
+        server: "https://speedtest.dsgroupmedia.com",
+        ulURL: "backend/empty.php",
+        pingURL: "backend/empty.php"
+      },
+      {
+        name: "Tokyo, Japan",
+        server: "https://librespeed.a573.net/",
+        ulURL: "backend/empty.php",
+        pingURL: "backend/empty.php"
+      },
+      {
+        name: "Bangalore, India",
+        server: "//in1.backend.librespeed.org/",
+        ulURL: "empty.php",
+        pingURL: "empty.php"
+      },
+      {
+        name: "Amsterdam, Netherlands (Clouvider)",
+        server: "//ams.speedtest.clouvider.net/backend",
+        ulURL: "empty.php",
+        pingURL: "empty.php"
+      },
+      {
+        name: "Amsterdam, Netherlands (Sharktech)",
+        server: "https://amsspeed.sharktech.net",
+        ulURL: "backend/empty.php",
+        pingURL: "backend/empty.php"
+      },
+      {
+        name: "Atlanta, United States",
+        server: "//atl.speedtest.clouvider.net/backend",
+        ulURL: "empty.php",
+        pingURL: "empty.php"
+      },
+      {
+        name: "Chicago, USA",
+        server: "https://chispeed.sharktech.net",
+        ulURL: "backend/empty.php",
+        pingURL: "backend/empty.php"
+      },
+      {
+        name: "Denver, USA",
+        server: "https://denspeed.sharktech.net",
+        ulURL: "backend/empty.php",
+        pingURL: "backend/empty.php"
+      },
+      {
+        name: "Frankfurt, Germany",
+        server: "//fra.speedtest.clouvider.net/backend",
+        ulURL: "empty.php",
+        pingURL: "empty.php"
+      },
+      {
+        name: "Las Vegas, USA",
+        server: "https://lasspeed.sharktech.net",
+        ulURL: "backend/empty.php",
+        pingURL: "backend/empty.php"
+      },
+      {
+        name: "London, England",
+        server: "//lon.speedtest.clouvider.net/backend",
+        ulURL: "empty.php",
+        pingURL: "empty.php"
+      },
+      {
+        name: "Los Angeles, United States",
+        server: "//la.speedtest.clouvider.net/backend",
+        ulURL: "empty.php",
+        pingURL: "empty.php"
+      },
+      {
+        name: "Los Angeles, USA",
+        server: "https://laxspeed.sharktech.net",
+        ulURL: "backend/empty.php",
+        pingURL: "backend/empty.php"
+      },
+      {
+        name: "New York, United States",
+        server: "//nyc.speedtest.clouvider.net/backend",
+        ulURL: "empty.php",
+        pingURL: "empty.php"
+      },
+      {
+        name: "Prague, Czech Republic (CESNET)",
+        server: "//speedtest.cesnet.cz",
+        ulURL: "backend/empty.php",
+        pingURL: "backend/empty.php"
+      },
+      {
+        name: "Prague, Czech Republic (Turris)",
+        server: "//librespeed.turris.cz",
+        ulURL: "backend/empty.php",
+        pingURL: "backend/empty.php"
+      },
+      {
+        name: "Roma, Italy",
+        server: "https://st-be-rm2.infra.garr.it",
+        ulURL: "empty.php",
+        pingURL: "empty.php"
+      },
+      {
+        name: "Serbia",
+        server: "https://speedtest2.sox.rs",
+        ulURL: "libre/backend/empty.php",
+        pingURL: "libre/backend/empty.php"
+      }
+    ];
+
+    (function () {
+      var speedEl = document.getElementById("speed");
+      var progressBar = document.getElementById("progress-bar");
+      var statusEl = document.getElementById("status");
+      var startButton = document.getElementById("start-button");
+      var serverSelect = document.getElementById("server-select");
+      var subtitleEl = document.getElementById("subtitle");
+      var maxSpeedInput = document.getElementById("max-speed");
+      var durationInput = document.getElementById("duration");
+      var roundsInput = document.getElementById("rounds");
+      var roundIntervalInput = document.getElementById("round-interval");
+      var progressEl = progressBar.parentElement;
+      var roundResultsEl = document.getElementById("round-results");
+
+      function clampNumberInput(input, min, max, fallback) {
+        var v = parseFloat(input.value);
+        if (!isFinite(v)) v = fallback;
+        v = Math.min(max, Math.max(min, v));
+        input.value = String(v);
+        return v;
+      }
+
+      function clampIntegerInput(input, min, max, fallback) {
+        var v = Math.round(parseFloat(input.value));
+        if (!isFinite(v)) v = fallback;
+        v = Math.min(max, Math.max(min, v));
+        input.value = String(v);
+        return v;
+      }
+
+      function updateSubtitle() {
+        var speedText = maxSpeedMbps > 0 ? "峰值上限 " + maxSpeedMbps + " Mbps" : "不限速（全力发送）";
+        var durationText = durationSeconds > 0 ? "测量 " + durationSeconds + " 秒" : "不限时长";
+        var roundText =
+          totalRounds > 1 ? totalRounds + " 轮（间隔 " + roundIntervalSeconds + " 秒）" : "单次测试";
+        subtitleEl.textContent =
+          "只测上传 · " + speedText + " · " + durationText + " · " + roundText + " · 无需自建后端";
+      }
+
+      function readInputSettings() {
+        maxSpeedMbps = clampNumberInput(maxSpeedInput, MIN_MAX_MBPS, MAX_MAX_MBPS, DEFAULT_MAX_MBPS);
+        durationSeconds = clampNumberInput(
+          durationInput,
+          MIN_DURATION_SECONDS,
+          MAX_DURATION_SECONDS,
+          DEFAULT_DURATION_SECONDS
+        );
+        totalRounds = clampIntegerInput(roundsInput, MIN_ROUNDS, MAX_ROUNDS, DEFAULT_ROUNDS);
+        roundIntervalSeconds = clampIntegerInput(
+          roundIntervalInput,
+          MIN_ROUND_INTERVAL_SECONDS,
+          MAX_ROUND_INTERVAL_SECONDS,
+          DEFAULT_ROUND_INTERVAL_SECONDS
+        );
+        updateSubtitle();
+      }
+
+      // 归一化服务器地址：协议相对地址补全协议、补全末尾斜杠
+      var servers = SERVERS.map(function (s) {
+        var base = s.server;
+        if (base.indexOf("//") === 0) base = location.protocol + base;
+        if (base.charAt(base.length - 1) !== "/") base += "/";
+        return { name: s.name, base: base, ulURL: s.ulURL, pingURL: s.pingURL };
+      });
+
+      function urlSep(url) {
+        return url.indexOf("?") >= 0 ? "&" : "?";
+      }
+
+      function serverLabel(server) {
+        return server.name + " (" + server.base.replace(/^https?:\/\//, "").split("/")[0] + ")";
+      }
+
+      function uploadUrl(server) {
+        return server.base + server.ulURL + urlSep(server.ulURL) + "cors=true";
+      }
+
+      function pingServer(server) {
+        return new Promise(function (resolve) {
+          var xhr = new XMLHttpRequest();
+          var t0 = performance.now();
+          var done = false;
+          function finish(v) {
+            if (done) return;
+            done = true;
+            resolve(v);
+          }
+          xhr.onload = function () {
+            if (xhr.status >= 200 && xhr.status < 300 && xhr.responseText === "") {
+              finish(performance.now() - t0);
+            } else {
+              finish(-1);
+            }
+          };
+          xhr.onerror = xhr.ontimeout = function () {
+            finish(-1);
+          };
+          xhr.open("GET", server.base + server.pingURL + urlSep(server.pingURL) + "cors=true&r=" + Math.random(), true);
+          try {
+            xhr.timeout = 2500;
+          } catch (e) {}
+          xhr.send();
+        });
+      }
+
+      // 静态的上传分块数据（随机内容，避免被压缩）
+      var chunk = new Uint8Array(CHUNK_BYTES);
+      var words = new Uint32Array(chunk.buffer);
+      for (var i = 0; i < words.length; i++) {
+        words[i] = (Math.random() * 0xffffffff) >>> 0;
+      }
+      // type 设为 CORS 安全类型，避免每次 POST 触发 OPTIONS 预检
+      var uploadBlob = new Blob([chunk], { type: "text/plain" });
+
+      // 运行时参数（每次开始测速时从输入框读取）
+      var maxSpeedMbps = DEFAULT_MAX_MBPS;
+      var durationSeconds = DEFAULT_DURATION_SECONDS;
+      var rateBytesPerSec = (maxSpeedMbps * 1000000) / 8;
+      var chunkIntervalMs = (CHUNK_BYTES / rateBytesPerSec) * 1000;
+
+      var running = false;
+      var waiting = false;
+      var round = 0;
+      var roundResults = [];
+      var waitTimer = null;
+      var waitCountdown = 0;
+      var totalRounds = DEFAULT_ROUNDS;
+      var roundIntervalSeconds = DEFAULT_ROUND_INTERVAL_SECONDS;
+      var selectedServer = null;
+      var xhrs = [];
+      var tickTimer = null;
+      var testStart = 0;
+      var measureStart = 0;
+      var bytesAtGrace = 0;
+      var totalUploaded = 0;
+      var chunksSent = 0;
+      var successCount = 0;
+      var failCount = 0;
+      var lastUiUpdate = 0;
+
+      function removeXhr(xhr) {
+        var idx = xhrs.indexOf(xhr);
+        if (idx >= 0) xhrs.splice(idx, 1);
+      }
+
+      function abortAll() {
+        var pending = xhrs;
+        xhrs = [];
+        for (var i = 0; i < pending.length; i++) {
+          var x = pending[i];
+          try {
+            x.onload = x.onerror = x.ontimeout = x.onabort = null;
+            x.upload.onprogress = null;
+            x.abort();
+          } catch (e) {}
+        }
+      }
+
+      function sendChunk() {
+        if (!selectedServer) return;
+        var xhr = new XMLHttpRequest();
+        var prevLoaded = 0;
+        xhr.open("POST", uploadUrl(selectedServer) + "&r=" + Math.random(), true);
+        xhr.upload.onprogress = function (event) {
+          var diff = event.loaded <= 0 ? 0 : event.loaded - prevLoaded;
+          if (isNaN(diff) || !isFinite(diff) || diff < 0) return;
+          totalUploaded += diff;
+          prevLoaded = event.loaded;
+        };
+        xhr.onload = function () {
+          removeXhr(xhr);
+          if (xhr.status >= 200 && xhr.status < 300) successCount++;
+          else failCount++;
+        };
+        xhr.onerror = xhr.ontimeout = function () {
+          removeXhr(xhr);
+          failCount++;
+        };
+        xhr.onabort = function () {
+          removeXhr(xhr);
+        };
+        xhrs.push(xhr);
+        xhr.send(uploadBlob);
+      }
+
+      function updateUi(now) {
+        var elapsedSec = (now - measureStart) / 1000;
+        var measuredBytes = totalUploaded - bytesAtGrace;
+        var speed = elapsedSec > 0 ? (measuredBytes * 8) / elapsedSec / 1000000 : 0;
+        speedEl.textContent = speed.toFixed(2);
+        if (durationSeconds > 0) {
+          var pct = Math.min(100, Math.max(0, (elapsedSec / durationSeconds) * 100));
+          progressBar.style.width = pct.toFixed(1) + "%";
+        }
+      }
+
+      function roundPrefix() {
+        if (totalRounds <= 1) return "";
+        return "第 " + round + "/" + totalRounds + " 轮 · ";
+      }
+
+      function setControlsDisabled(disabled) {
+        serverSelect.disabled = disabled;
+        maxSpeedInput.disabled = disabled;
+        durationInput.disabled = disabled;
+        roundsInput.disabled = disabled;
+        roundIntervalInput.disabled = disabled;
+      }
+
+      function renderRoundResults() {
+        if (!roundResults.length) {
+          roundResultsEl.innerHTML = "";
+          roundResultsEl.classList.add("hidden");
+          return;
+        }
+        roundResultsEl.classList.remove("hidden");
+        roundResultsEl.innerHTML = "";
+        roundResults.forEach(function (item) {
+          var li = document.createElement("li");
+          var label = document.createElement("span");
+          label.textContent = "第 " + item.round + " / " + totalRounds + " 轮";
+          var value = document.createElement("span");
+          value.textContent = item.speed.toFixed(2) + " Mbps";
+          li.appendChild(label);
+          li.appendChild(value);
+          roundResultsEl.appendChild(li);
+        });
+      }
+
+      function waitForNextRound(lastSpeed) {
+        waiting = true;
+        waitCountdown = roundIntervalSeconds;
+        var nextRound = round + 1;
+        startButton.textContent = "取消剩余轮次";
+
+        if (waitCountdown <= 0) {
+          waiting = false;
+          round++;
+          startTest();
+          return;
+        }
+
+        function renderCountdown() {
+          statusEl.textContent =
+            "第 " + round + "/" + totalRounds + " 轮完成（" + lastSpeed.toFixed(2) +
+            " Mbps），" + waitCountdown + " 秒后自动开始第 " + nextRound + "/" + totalRounds + " 轮…";
+        }
+
+        renderCountdown();
+        waitTimer = setInterval(function () {
+          waitCountdown--;
+          if (waitCountdown <= 0) {
+            clearInterval(waitTimer);
+            waitTimer = null;
+            waiting = false;
+            round++;
+            startTest();
+          } else {
+            renderCountdown();
+          }
+        }, 1000);
+      }
+
+      function cancelWaiting() {
+        if (!waiting) return;
+        if (waitTimer !== null) {
+          clearInterval(waitTimer);
+          waitTimer = null;
+        }
+        waiting = false;
+        setControlsDisabled(false);
+        startButton.disabled = false;
+        startButton.textContent = "重新测速";
+        statusEl.textContent = "已取消多轮测试";
+      }
+
+      function startSequence() {
+        if (running || waiting || !selectedServer) return;
+        round = 0;
+        roundResults = [];
+        renderRoundResults();
+        round = 1;
+        startTest();
+      }
+
+      function finish(failedMessage) {
+        if (!running) return;
+        var now = performance.now();
+        var elapsedSec = measureStart ? (now - measureStart) / 1000 : 0;
+        var measuredBytes = measureStart ? totalUploaded - bytesAtGrace : 0;
+        var finalSpeed = elapsedSec > 0 ? (measuredBytes * 8) / elapsedSec / 1000000 : 0;
+
+        running = false;
+        if (tickTimer !== null) {
+          clearInterval(tickTimer);
+          tickTimer = null;
+        }
+        abortAll();
+        progressEl.classList.remove("indeterminate");
+        startButton.disabled = false;
+
+        if (failedMessage || !isFinite(finalSpeed) || finalSpeed <= 0 || measuredBytes <= 0) {
+          speedEl.textContent = "失败";
+          progressBar.style.width = "0%";
+          statusEl.textContent =
+            failedMessage || "测试失败：没有收到任何上传进度，请切换服务器重试。";
+          setControlsDisabled(false);
+          startButton.textContent = "重新测速";
+          return;
+        }
+
+        speedEl.textContent = finalSpeed.toFixed(2);
+        progressBar.style.width = "100%";
+
+        if (totalRounds > 1) {
+          roundResults.push({ round: round, speed: finalSpeed });
+          renderRoundResults();
+        }
+
+        if (round < totalRounds) {
+          waitForNextRound(finalSpeed);
+          return;
+        }
+
+        if (totalRounds > 1) {
+          var total = 0;
+          for (var i = 0; i < roundResults.length; i++) total += roundResults[i].speed;
+          var avg = total / roundResults.length;
+          speedEl.textContent = avg.toFixed(2);
+          statusEl.textContent =
+            "全部 " + totalRounds + " 轮测试完成，平均上传速度 " + avg.toFixed(2) + " Mbps";
+        } else {
+          statusEl.textContent = "测试完成，上传速度 " + finalSpeed.toFixed(2) + " Mbps";
+        }
+        setControlsDisabled(false);
+        startButton.textContent = "重新测速";
+      }
+
+      // 限速调度器：按绝对时间表均匀发出分块请求
+      function tick() {
+        if (!running) return;
+        var now = performance.now();
+
+        if (!measureStart) {
+          if (now - testStart >= GRACE_SECONDS * 1000) {
+            measureStart = now;
+            bytesAtGrace = totalUploaded;
+            lastUiUpdate = now;
+            statusEl.textContent =
+              roundPrefix() +
+              (durationSeconds > 0
+                ? "正在测试上传速度…"
+                : "正在测试上传速度…（不限时长，点击“停止测速”结束）");
+          }
+        } else if (durationSeconds > 0 && now - measureStart >= durationSeconds * 1000) {
+          finish(null);
+          return;
+        }
+
+        if (rateBytesPerSec > 0) {
+          // 限速模式：按绝对时间表均匀发出分块
+          var elapsed = now - testStart;
+          var due = Math.floor(elapsed / chunkIntervalMs) + 1;
+          while (chunksSent < due && xhrs.length < MAX_INFLIGHT) {
+            chunksSent++;
+            sendChunk();
+          }
+        } else {
+          // 不限速（全力发送）：始终补满在途请求
+          while (xhrs.length < MAX_INFLIGHT) {
+            chunksSent++;
+            sendChunk();
+          }
+        }
+
+        if (measureStart && now - lastUiUpdate >= 200) {
+          lastUiUpdate = now;
+          updateUi(now);
+        }
+
+        if (
+          measureStart &&
+          now - measureStart > 3000 &&
+          successCount === 0 &&
+          failCount >= 3
+        ) {
+          finish("测试失败：服务器拒绝了上传请求或不可用，请切换其他服务器重试。");
+        }
+      }
+
+      function startTest() {
+        if (running || !selectedServer) return;
+        readInputSettings();
+        rateBytesPerSec = maxSpeedMbps > 0 ? (maxSpeedMbps * 1000000) / 8 : 0;
+        chunkIntervalMs = rateBytesPerSec > 0 ? (CHUNK_BYTES / rateBytesPerSec) * 1000 : 0;
+        running = true;
+        totalUploaded = 0;
+        bytesAtGrace = 0;
+        measureStart = 0;
+        chunksSent = 0;
+        successCount = 0;
+        failCount = 0;
+        lastUiUpdate = 0;
+        xhrs = [];
+        testStart = performance.now();
+        speedEl.textContent = "0.00";
+        progressBar.style.width = durationSeconds > 0 ? "0%" : "";
+        progressEl.classList.toggle("indeterminate", durationSeconds === 0);
+        statusEl.textContent = roundPrefix() + "预热中…";
+        startButton.textContent = "停止测速";
+        setControlsDisabled(true);
+        tickTimer = setInterval(tick, 10);
+      }
+
+      function stopTest() {
+        if (!running) return;
+        var now = performance.now();
+        var elapsedSec = measureStart ? (now - measureStart) / 1000 : 0;
+        var measuredBytes = measureStart ? totalUploaded - bytesAtGrace : 0;
+        var speed = elapsedSec > 0 ? (measuredBytes * 8) / elapsedSec / 1000000 : 0;
+        running = false;
+        if (tickTimer !== null) {
+          clearInterval(tickTimer);
+          tickTimer = null;
+        }
+        if (waitTimer !== null) {
+          clearInterval(waitTimer);
+          waitTimer = null;
+        }
+        waiting = false;
+        abortAll();
+        progressEl.classList.remove("indeterminate");
+        setControlsDisabled(false);
+        startButton.disabled = false;
+        startButton.textContent = "重新测速";
+        if (elapsedSec > 0 && measuredBytes > 0 && isFinite(speed)) {
+          speedEl.textContent = speed.toFixed(2);
+          progressBar.style.width = "100%";
+          statusEl.textContent = "测试已停止，平均上传速度 " + speed.toFixed(2) + " Mbps";
+        } else {
+          statusEl.textContent = "测试已停止";
+        }
+      }
+
+      function populateSelect() {
+        serverSelect.innerHTML = "";
+        servers.forEach(function (server, index) {
+          var option = document.createElement("option");
+          option.value = String(index);
+          option.textContent = serverLabel(server);
+          serverSelect.appendChild(option);
+        });
+      }
+
+      serverSelect.addEventListener("change", function () {
+        if (running || waiting) return;
+        var server = servers[Number(serverSelect.value)];
+        if (!server) return;
+        selectedServer = server;
+        statusEl.textContent = "已选择 " + server.name + "，点击开始测速";
+        startButton.disabled = false;
+      });
+
+      startButton.addEventListener("click", function () {
+        if (running) stopTest();
+        else if (waiting) cancelWaiting();
+        else startSequence();
+      });
+
+      function clampOnInput(input, min, max) {
+        var v = parseFloat(input.value);
+        if (isFinite(v) && (v < min || v > max)) {
+          input.value = String(Math.min(max, Math.max(min, v)));
+        }
+      }
+
+      maxSpeedInput.addEventListener("input", function () {
+        if (running || waiting) return;
+        clampOnInput(maxSpeedInput, MIN_MAX_MBPS, MAX_MAX_MBPS);
+        var v = parseFloat(maxSpeedInput.value);
+        if (isFinite(v)) {
+          maxSpeedMbps = Math.min(MAX_MAX_MBPS, Math.max(MIN_MAX_MBPS, v));
+          updateSubtitle();
+        }
+      });
+      maxSpeedInput.addEventListener("change", function () {
+        if (running || waiting) return;
+        readInputSettings();
+      });
+
+      durationInput.addEventListener("input", function () {
+        if (running || waiting) return;
+        clampOnInput(durationInput, MIN_DURATION_SECONDS, MAX_DURATION_SECONDS);
+        var v = parseFloat(durationInput.value);
+        if (isFinite(v)) {
+          durationSeconds = Math.min(MAX_DURATION_SECONDS, Math.max(MIN_DURATION_SECONDS, v));
+          updateSubtitle();
+        }
+      });
+      durationInput.addEventListener("change", function () {
+        if (running || waiting) return;
+        readInputSettings();
+      });
+
+      roundsInput.addEventListener("input", function () {
+        if (running || waiting) return;
+        var raw = parseFloat(roundsInput.value);
+        if (isFinite(raw)) {
+          var v = Math.min(MAX_ROUNDS, Math.max(MIN_ROUNDS, Math.round(raw)));
+          if (v !== raw) roundsInput.value = String(v);
+          totalRounds = v;
+          updateSubtitle();
+        }
+      });
+      roundsInput.addEventListener("change", function () {
+        if (running || waiting) return;
+        readInputSettings();
+      });
+
+      roundIntervalInput.addEventListener("input", function () {
+        if (running || waiting) return;
+        var raw = parseFloat(roundIntervalInput.value);
+        if (isFinite(raw)) {
+          var v = Math.min(MAX_ROUND_INTERVAL_SECONDS, Math.max(MIN_ROUND_INTERVAL_SECONDS, Math.round(raw)));
+          if (v !== raw) roundIntervalInput.value = String(v);
+          roundIntervalSeconds = v;
+          updateSubtitle();
+        }
+      });
+      roundIntervalInput.addEventListener("change", function () {
+        if (running || waiting) return;
+        readInputSettings();
+      });
+
+      readInputSettings();
+      populateSelect();
+      serverSelect.disabled = true;
+      startButton.disabled = true;
+
+      // 并发探测所有服务器，按延迟选一台可用的（需要 CORS 且返回空响应）
+      Promise.all(servers.map(pingServer)).then(function (results) {
+        var bestIndex = -1;
+        var bestMs = Infinity;
+        results.forEach(function (ms, idx) {
+          if (ms >= 0 && ms < bestMs) {
+            bestMs = ms;
+            bestIndex = idx;
+          }
+        });
+        serverSelect.disabled = false;
+        if (bestIndex >= 0) {
+          selectedServer = servers[bestIndex];
+          serverSelect.value = String(bestIndex);
+          statusEl.textContent =
+            "已选择 " + selectedServer.name + "（" + Math.round(bestMs) + " ms），点击开始测速";
+          startButton.disabled = false;
+        } else {
+          statusEl.textContent = "候选服务器均无响应，请手动选择一台服务器后重试";
+        }
+      });
+    })();
+  </script>
+</body>
+
+</html>
