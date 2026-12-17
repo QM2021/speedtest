@@ -193,35 +193,6 @@
       text-align: center;
     }
 
-    .round-results {
-      list-style: none;
-      margin: 0 0 16px;
-      padding: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      font-size: 13px;
-      color: var(--muted);
-      font-variant-numeric: tabular-nums;
-    }
-
-    .round-results.hidden {
-      display: none;
-    }
-
-    .round-results li {
-      display: flex;
-      justify-content: space-between;
-      padding: 6px 10px;
-      border-radius: 8px;
-      background: var(--track);
-    }
-
-    .round-results li span:last-child {
-      color: var(--text);
-      font-weight: 600;
-    }
-
     button {
       width: 100%;
       padding: 14px 16px;
@@ -273,20 +244,6 @@
         </span>
         <input id="duration" type="number" min="0" max="30" step="1" value="30" inputmode="decimal" />
       </label>
-      <label class="field" for="rounds">
-        <span>
-          测试轮数
-          <small>范围 1–10；1 = 单次测试</small>
-        </span>
-        <input id="rounds" type="number" min="1" max="10" step="1" value="1" inputmode="numeric" />
-      </label>
-      <label class="field" for="round-interval">
-        <span>
-          轮次间隔 (秒)
-          <small>范围 0–60；多轮测试时生效</small>
-        </span>
-        <input id="round-interval" type="number" min="0" max="60" step="1" value="10" inputmode="numeric" />
-      </label>
     </div>
 
     <label class="server-row" for="server-select">
@@ -303,14 +260,11 @@
     <div class="progress"><div id="progress-bar" class="bar"></div></div>
     <p id="status" class="status">正在选择延迟最低的服务器…</p>
 
-    <ol id="round-results" class="round-results hidden"></ol>
-
     <button id="start-button" disabled>开始测速</button>
 
     <p class="note" id="note">
       测速数据通过跨域 POST 分块发送到公开的 LibreSpeed 测速服务器，本页面不经过任何自建后端，也不依赖
       <code>speedtest_worker.js</code>。<br />
-      点击“开始测速”按设置的轮数测试（轮数为 1 即单次测试）；多轮时每轮完成后按设定间隔自动开始下一轮，测速或等待期间点击按钮可取消剩余轮次。<br />
       如果测速失败，可能是当前网络拦截了对外上传请求，或该服务器暂不可用，请切换其他服务器重试。
       页面基于 <a href="https://github.com/librespeed/speedtest" target="_blank" rel="noopener">LibreSpeed</a>。
     </p>
@@ -321,8 +275,6 @@
      * 可调参数（页面上可改，以下为默认值和输入范围）：
      * - 速度上限 0–40 Mbps：0 表示不限速（全力发送）
      * - 测试时长 0–30 秒：0 表示不限时长，持续发送直到手动停止
-     * - 测试轮数 1–10：1 表示单次测试
-     * - 轮次间隔 0–60 秒：多轮测试时生效
      * - GRACE_SECONDS：预热时长（秒），不计入结果
      * - CHUNK_BYTES / MAX_INFLIGHT：分块大小与并发请求数
      */
@@ -332,12 +284,6 @@
     var DEFAULT_DURATION_SECONDS = 30;
     var MIN_DURATION_SECONDS = 0;
     var MAX_DURATION_SECONDS = 30;
-    var DEFAULT_ROUNDS = 1;
-    var MIN_ROUNDS = 1;
-    var MAX_ROUNDS = 10;
-    var DEFAULT_ROUND_INTERVAL_SECONDS = 10;
-    var MIN_ROUND_INTERVAL_SECONDS = 0;
-    var MAX_ROUND_INTERVAL_SECONDS = 60;
     var GRACE_SECONDS = 2;
     var CHUNK_BYTES = 128 * 1024;
     var MAX_INFLIGHT = 6;
@@ -466,10 +412,7 @@
       var subtitleEl = document.getElementById("subtitle");
       var maxSpeedInput = document.getElementById("max-speed");
       var durationInput = document.getElementById("duration");
-      var roundsInput = document.getElementById("rounds");
-      var roundIntervalInput = document.getElementById("round-interval");
       var progressEl = progressBar.parentElement;
-      var roundResultsEl = document.getElementById("round-results");
 
       function clampNumberInput(input, min, max, fallback) {
         var v = parseFloat(input.value);
@@ -479,21 +422,10 @@
         return v;
       }
 
-      function clampIntegerInput(input, min, max, fallback) {
-        var v = Math.round(parseFloat(input.value));
-        if (!isFinite(v)) v = fallback;
-        v = Math.min(max, Math.max(min, v));
-        input.value = String(v);
-        return v;
-      }
-
       function updateSubtitle() {
         var speedText = maxSpeedMbps > 0 ? "峰值上限 " + maxSpeedMbps + " Mbps" : "不限速（全力发送）";
         var durationText = durationSeconds > 0 ? "测量 " + durationSeconds + " 秒" : "不限时长";
-        var roundText =
-          totalRounds > 1 ? totalRounds + " 轮（间隔 " + roundIntervalSeconds + " 秒）" : "单次测试";
-        subtitleEl.textContent =
-          "只测上传 · " + speedText + " · " + durationText + " · " + roundText + " · 无需自建后端";
+        subtitleEl.textContent = "只测上传 · " + speedText + " · " + durationText + " · 无需自建后端";
       }
 
       function readInputSettings() {
@@ -503,13 +435,6 @@
           MIN_DURATION_SECONDS,
           MAX_DURATION_SECONDS,
           DEFAULT_DURATION_SECONDS
-        );
-        totalRounds = clampIntegerInput(roundsInput, MIN_ROUNDS, MAX_ROUNDS, DEFAULT_ROUNDS);
-        roundIntervalSeconds = clampIntegerInput(
-          roundIntervalInput,
-          MIN_ROUND_INTERVAL_SECONDS,
-          MAX_ROUND_INTERVAL_SECONDS,
-          DEFAULT_ROUND_INTERVAL_SECONDS
         );
         updateSubtitle();
       }
@@ -578,13 +503,6 @@
       var chunkIntervalMs = (CHUNK_BYTES / rateBytesPerSec) * 1000;
 
       var running = false;
-      var waiting = false;
-      var round = 0;
-      var roundResults = [];
-      var waitTimer = null;
-      var waitCountdown = 0;
-      var totalRounds = DEFAULT_ROUNDS;
-      var roundIntervalSeconds = DEFAULT_ROUND_INTERVAL_SECONDS;
       var selectedServer = null;
       var xhrs = [];
       var tickTimer = null;
@@ -653,95 +571,6 @@
         }
       }
 
-      function roundPrefix() {
-        if (totalRounds <= 1) return "";
-        return "第 " + round + "/" + totalRounds + " 轮 · ";
-      }
-
-      function setControlsDisabled(disabled) {
-        serverSelect.disabled = disabled;
-        maxSpeedInput.disabled = disabled;
-        durationInput.disabled = disabled;
-        roundsInput.disabled = disabled;
-        roundIntervalInput.disabled = disabled;
-      }
-
-      function renderRoundResults() {
-        if (!roundResults.length) {
-          roundResultsEl.innerHTML = "";
-          roundResultsEl.classList.add("hidden");
-          return;
-        }
-        roundResultsEl.classList.remove("hidden");
-        roundResultsEl.innerHTML = "";
-        roundResults.forEach(function (item) {
-          var li = document.createElement("li");
-          var label = document.createElement("span");
-          label.textContent = "第 " + item.round + " / " + totalRounds + " 轮";
-          var value = document.createElement("span");
-          value.textContent = item.speed.toFixed(2) + " Mbps";
-          li.appendChild(label);
-          li.appendChild(value);
-          roundResultsEl.appendChild(li);
-        });
-      }
-
-      function waitForNextRound(lastSpeed) {
-        waiting = true;
-        waitCountdown = roundIntervalSeconds;
-        var nextRound = round + 1;
-        startButton.textContent = "取消剩余轮次";
-
-        if (waitCountdown <= 0) {
-          waiting = false;
-          round++;
-          startTest();
-          return;
-        }
-
-        function renderCountdown() {
-          statusEl.textContent =
-            "第 " + round + "/" + totalRounds + " 轮完成（" + lastSpeed.toFixed(2) +
-            " Mbps），" + waitCountdown + " 秒后自动开始第 " + nextRound + "/" + totalRounds + " 轮…";
-        }
-
-        renderCountdown();
-        waitTimer = setInterval(function () {
-          waitCountdown--;
-          if (waitCountdown <= 0) {
-            clearInterval(waitTimer);
-            waitTimer = null;
-            waiting = false;
-            round++;
-            startTest();
-          } else {
-            renderCountdown();
-          }
-        }, 1000);
-      }
-
-      function cancelWaiting() {
-        if (!waiting) return;
-        if (waitTimer !== null) {
-          clearInterval(waitTimer);
-          waitTimer = null;
-        }
-        waiting = false;
-        setControlsDisabled(false);
-        startButton.disabled = false;
-        startButton.textContent = "重新测速";
-        statusEl.textContent = "已取消多轮测试";
-      }
-
-      function startSequence() {
-        if (running || waiting || !selectedServer) return;
-        round = 0;
-        roundResults = [];
-        renderRoundResults();
-        round = 1;
-        startTest();
-      }
-
       function finish(failedMessage) {
         if (!running) return;
         var now = performance.now();
@@ -756,43 +585,27 @@
         }
         abortAll();
         progressEl.classList.remove("indeterminate");
+        serverSelect.disabled = false;
+        maxSpeedInput.disabled = false;
+        durationInput.disabled = false;
         startButton.disabled = false;
+        startButton.textContent = "重新测速";
 
-        if (failedMessage || !isFinite(finalSpeed) || finalSpeed <= 0 || measuredBytes <= 0) {
+        if (failedMessage) {
           speedEl.textContent = "失败";
           progressBar.style.width = "0%";
-          statusEl.textContent =
-            failedMessage || "测试失败：没有收到任何上传进度，请切换服务器重试。";
-          setControlsDisabled(false);
-          startButton.textContent = "重新测速";
+          statusEl.textContent = failedMessage;
           return;
         }
-
+        if (!isFinite(finalSpeed) || finalSpeed <= 0 || measuredBytes <= 0) {
+          speedEl.textContent = "失败";
+          progressBar.style.width = "0%";
+          statusEl.textContent = "测试失败：没有收到任何上传进度，请切换服务器重试。";
+          return;
+        }
         speedEl.textContent = finalSpeed.toFixed(2);
         progressBar.style.width = "100%";
-
-        if (totalRounds > 1) {
-          roundResults.push({ round: round, speed: finalSpeed });
-          renderRoundResults();
-        }
-
-        if (round < totalRounds) {
-          waitForNextRound(finalSpeed);
-          return;
-        }
-
-        if (totalRounds > 1) {
-          var total = 0;
-          for (var i = 0; i < roundResults.length; i++) total += roundResults[i].speed;
-          var avg = total / roundResults.length;
-          speedEl.textContent = avg.toFixed(2);
-          statusEl.textContent =
-            "全部 " + totalRounds + " 轮测试完成，平均上传速度 " + avg.toFixed(2) + " Mbps";
-        } else {
-          statusEl.textContent = "测试完成，上传速度 " + finalSpeed.toFixed(2) + " Mbps";
-        }
-        setControlsDisabled(false);
-        startButton.textContent = "重新测速";
+        statusEl.textContent = "测试完成，上传速度 " + finalSpeed.toFixed(2) + " Mbps";
       }
 
       // 限速调度器：按绝对时间表均匀发出分块请求
@@ -806,10 +619,9 @@
             bytesAtGrace = totalUploaded;
             lastUiUpdate = now;
             statusEl.textContent =
-              roundPrefix() +
-              (durationSeconds > 0
+              durationSeconds > 0
                 ? "正在测试上传速度…"
-                : "正在测试上传速度…（不限时长，点击“停止测速”结束）");
+                : "正在测试上传速度…（不限时长，点击“停止测速”结束）";
           }
         } else if (durationSeconds > 0 && now - measureStart >= durationSeconds * 1000) {
           finish(null);
@@ -865,9 +677,11 @@
         speedEl.textContent = "0.00";
         progressBar.style.width = durationSeconds > 0 ? "0%" : "";
         progressEl.classList.toggle("indeterminate", durationSeconds === 0);
-        statusEl.textContent = roundPrefix() + "预热中…";
+        statusEl.textContent = "预热中…";
         startButton.textContent = "停止测速";
-        setControlsDisabled(true);
+        serverSelect.disabled = true;
+        maxSpeedInput.disabled = true;
+        durationInput.disabled = true;
         tickTimer = setInterval(tick, 10);
       }
 
@@ -882,14 +696,11 @@
           clearInterval(tickTimer);
           tickTimer = null;
         }
-        if (waitTimer !== null) {
-          clearInterval(waitTimer);
-          waitTimer = null;
-        }
-        waiting = false;
         abortAll();
         progressEl.classList.remove("indeterminate");
-        setControlsDisabled(false);
+        serverSelect.disabled = false;
+        maxSpeedInput.disabled = false;
+        durationInput.disabled = false;
         startButton.disabled = false;
         startButton.textContent = "重新测速";
         if (elapsedSec > 0 && measuredBytes > 0 && isFinite(speed)) {
@@ -912,7 +723,7 @@
       }
 
       serverSelect.addEventListener("change", function () {
-        if (running || waiting) return;
+        if (running) return;
         var server = servers[Number(serverSelect.value)];
         if (!server) return;
         selectedServer = server;
@@ -922,8 +733,7 @@
 
       startButton.addEventListener("click", function () {
         if (running) stopTest();
-        else if (waiting) cancelWaiting();
-        else startSequence();
+        else startTest();
       });
 
       function clampOnInput(input, min, max) {
@@ -934,7 +744,7 @@
       }
 
       maxSpeedInput.addEventListener("input", function () {
-        if (running || waiting) return;
+        if (running) return;
         clampOnInput(maxSpeedInput, MIN_MAX_MBPS, MAX_MAX_MBPS);
         var v = parseFloat(maxSpeedInput.value);
         if (isFinite(v)) {
@@ -943,12 +753,12 @@
         }
       });
       maxSpeedInput.addEventListener("change", function () {
-        if (running || waiting) return;
+        if (running) return;
         readInputSettings();
       });
 
       durationInput.addEventListener("input", function () {
-        if (running || waiting) return;
+        if (running) return;
         clampOnInput(durationInput, MIN_DURATION_SECONDS, MAX_DURATION_SECONDS);
         var v = parseFloat(durationInput.value);
         if (isFinite(v)) {
@@ -957,37 +767,7 @@
         }
       });
       durationInput.addEventListener("change", function () {
-        if (running || waiting) return;
-        readInputSettings();
-      });
-
-      roundsInput.addEventListener("input", function () {
-        if (running || waiting) return;
-        var raw = parseFloat(roundsInput.value);
-        if (isFinite(raw)) {
-          var v = Math.min(MAX_ROUNDS, Math.max(MIN_ROUNDS, Math.round(raw)));
-          if (v !== raw) roundsInput.value = String(v);
-          totalRounds = v;
-          updateSubtitle();
-        }
-      });
-      roundsInput.addEventListener("change", function () {
-        if (running || waiting) return;
-        readInputSettings();
-      });
-
-      roundIntervalInput.addEventListener("input", function () {
-        if (running || waiting) return;
-        var raw = parseFloat(roundIntervalInput.value);
-        if (isFinite(raw)) {
-          var v = Math.min(MAX_ROUND_INTERVAL_SECONDS, Math.max(MIN_ROUND_INTERVAL_SECONDS, Math.round(raw)));
-          if (v !== raw) roundIntervalInput.value = String(v);
-          roundIntervalSeconds = v;
-          updateSubtitle();
-        }
-      });
-      roundIntervalInput.addEventListener("change", function () {
-        if (running || waiting) return;
+        if (running) return;
         readInputSettings();
       });
 
