@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Uplink Small-Packet Generator</title>
+  <style>
+    body { font-family: monospace; max-width: 640px; margin: 2rem auto; padding: 0 1rem; }
+    button { padding: 8px 16px; margin-right: 8px; }
+    #status { margin-top: 1rem; color: #555; }
+    .warn { color: #b00; }
+    label { display: block; margin-bottom: 8px; }
+    input[type="number"] { width: 120px; }
+  </style>
+</head>
+<body>
+  <h2>Uplink Small-Packet Generator</h2>
+  <p>周期性向同源小文件发送请求，触发端侧上行小包。</p>
+
+  <label>间隔（毫秒）：
+    <input id="interval" type="number" value="1000" min="200" max="60000" step="100">
+  </label>
+  <label>总时长（秒）：
+    <input id="duration" type="number" value="60" min="0" step="1">
+    （0 表示不限时）
+  </label>
+
+  <div style="margin: 12px 0;">
+    <button id="startBtn">开始</button>
+    <button id="stopBtn" disabled>停止</button>
+  </div>
+
+  <div id="status">已停止</div>
+
+  <script>
+    const pingUrl = './uplink-ping.txt';
+    const statusEl = document.getElementById('status');
+    const startBtn = document.getElementById('startBtn');
+    const stopBtn = document.getElementById('stopBtn');
+    const intervalInput = document.getElementById('interval');
+    const durationInput = document.getElementById('duration');
+
+    let timer = null;
+    let running = false;
+    let sentCount = 0;
+    let startTime = 0;
+    let totalMs = Infinity;
+
+    function setStatus(msg, isWarn = false) {
+      statusEl.textContent = msg;
+      statusEl.className = isWarn ? 'warn' : '';
+    }
+
+    function formatElapsed(ms) {
+      return (ms / 1000).toFixed(1) + 's';
+    }
+
+    async function sendOnce() {
+      const url = pingUrl + '?r=' + Math.random().toString(36).slice(2);
+      try {
+        await fetch(url, {
+          method: 'GET',
+          cache: 'no-store',
+          mode: 'no-cors'
+        });
+        sentCount++;
+        const elapsed = Date.now() - startTime;
+        const remain = totalMs === Infinity
+          ? '不限'
+          : formatElapsed(Math.max(0, totalMs - elapsed));
+        setStatus(
+          `已发送 ${sentCount} 次 | 已运行 ${formatElapsed(elapsed)} | 剩余 ${remain} | ${new Date().toLocaleTimeString()}`
+        );
+      } catch (e) {
+        setStatus('发送失败：' + e.message, true);
+      }
+    }
+
+    function stop(reason = '已停止') {
+      if (!running) return;
+      running = false;
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      startBtn.disabled = false;
+      stopBtn.disabled = true;
+
+      if (sentCount > 0) {
+        setStatus(
+          `${reason} | 共发送 ${sentCount} 次 | 运行 ${formatElapsed(Date.now() - startTime)}`
+        );
+      } else {
+        setStatus(reason);
+      }
+    }
+
+    function start() {
+      if (running) return;
+
+      const interval = Math.max(200, parseInt(intervalInput.value, 10) || 1000);
+      const durationSec = parseInt(durationInput.value, 10);
+      totalMs = (durationSec && durationSec > 0) ? durationSec * 1000 : Infinity;
+
+      sentCount = 0;
+      startTime = Date.now();
+      running = true;
+      startBtn.disabled = true;
+      stopBtn.disabled = false;
+
+      setStatus(
+        `运行中，间隔 ${interval} ms，总时长 ${totalMs === Infinity ? '不限' : durationSec + 's'}`
+      );
+
+      const tick = async () => {
+        if (!running) return;
+
+        // 到点就不再发送
+        if (totalMs !== Infinity && Date.now() - startTime >= totalMs) {
+          stop('已完成');
+          return;
+        }
+
+        await sendOnce();
+        if (!running) return;
+
+        // 发送完成后再次检查，避免超时后还多等一个间隔
+        if (totalMs !== Infinity && Date.now() - startTime >= totalMs) {
+          stop('已完成');
+          return;
+        }
+
+        timer = setTimeout(tick, interval);
+      };
+
+      tick();
+    }
+
+    startBtn.addEventListener('click', start);
+    stopBtn.addEventListener('click', () => stop('已停止'));
+
+    // 页面隐藏时提示：后台节流会导致定时器严重不准
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && running) {
+        setStatus('页面已切到后台，定时器可能被浏览器节流，建议保持前台', true);
+      }
+    });
+  </script>
+</body>
+</html>
